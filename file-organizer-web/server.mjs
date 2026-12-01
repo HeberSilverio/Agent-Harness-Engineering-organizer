@@ -178,6 +178,11 @@ async function startOrganize(harness, directory, emit) {
           sessionId: item.sessionId,
         });
       }
+      if (item.summary?.type === 'provider_error' || item.event?.type === 'provider_error') {
+        const diagnostic = item.summary?.diagnostic ?? item.event?.data;
+        console.log(`[organize] erro do provedor: ${JSON.stringify(diagnostic)}`);
+        emit('activity', { kind: 'provider_error', diagnostic, sessionId: item.sessionId });
+      }
       if (item.summary?.type === 'interaction_required' || item.event.type === 'interaction_required') {
         console.log(`[organize] interacao necessaria: ${JSON.stringify(item.event?.data ?? item.summary)}`);
       }
@@ -217,9 +222,13 @@ async function startOrganize(harness, directory, emit) {
     }
 
     // Falha ou cancelamento:
+    // A SDK informa o motivo da falha em `failure` e o erro do provedor em `providerError`.
     let detalheErro = `Finalizado com status: ${resultRaw.status}`;
-    if (resultRaw.error) {
-      detalheErro = String(resultRaw.error);
+    if (resultRaw.failure || resultRaw.providerError) {
+      detalheErro = [
+        resultRaw.failure,
+        resultRaw.providerError && `erro do provedor: ${JSON.stringify(resultRaw.providerError)}`,
+      ].filter(Boolean).join(' | ');
     } else if (output.text) {
       detalheErro = String(output.text);
     } else if (arquivosNaPasta === 0) {

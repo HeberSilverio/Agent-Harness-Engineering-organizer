@@ -33,14 +33,14 @@ Isso instala `@openworkerai/harness-sdk@0.1.0-beta.5`. O SDK seleciona automatic
 
 O agente precisa de um provedor de modelo. Defina antes de iniciar:
 
-- `MODEL_ID`: ID do modelo a usar (ex.: um modelo da sua conta OpenAI/Anthropic).
+- `MODEL_ID`: ID do modelo a usar. Anthropic: `claude-haiku-5-5`, `claude-sonnet-5-5` ou `claude-opus-5-5` (IDs antigos como `claude-haiku-3-5` não existem e fazem a execução terminar com `failed`).
 - `MODEL_API`: `openai` (padrão) ou `anthropic`.
 - Chave de API correspondente: `OPENAI_API_KEY` ou `ANTHROPIC_API_KEY`.
 
 Exemplo (PowerShell):
 
 ```powershell
-$env:MODEL_ID='seu-modelo'
+$env:MODEL_ID='claude-haiku-5-5'
 $env:MODEL_API='anthropic'
 $env:ANTHROPIC_API_KEY='sk-ant-...'
 node server.mjs
