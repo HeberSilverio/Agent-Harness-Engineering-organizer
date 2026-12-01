@@ -77,3 +77,14 @@ Abra `http://localhost:8765` no navegador, informe o diretório (ou deixe vazio 
 - `file-tools.mjs` — callbacks de sistema de arquivos com escopo (baseado no exemplo do skill).
 - `public/index.html`, `public/app.js`, `public/style.css` — frontend.
 - `package.json` — dependências e script `start`.
+
+## Instruções do usuário
+
+O campo **"Como você quer a organização?"** aceita instruções livres (ex.: agrupar fotos por ano pela data de modificação e colocar o nome da pasta de pessoa ou lugar no nome de cada foto). Se o campo estiver vazio, vale o padrão por categoria. As regras de confidencialidade continuam valendo mesmo com instruções próprias.
+
+## Arquivos confidenciais e aprovação
+
+- Arquivos chamados `.env` (ou `.env.*`) e com extensão `.key` nunca são lidos pelo agente.
+- Arquivos de texto com chaves de API (Anthropic, OpenAI, AWS, Google, GitHub, Slack e atribuições como `api_key=...`) são marcados como confidenciais e as chaves são substituídas por `[CHAVE_OCULTADA]` antes de o modelo ver o conteúdo.
+- Mover um arquivo confidencial para a pasta `Confidential` exige aprovação: a interface mostra o pedido com os botões **Permitir** e **Negar**. Se a página for fechada, as aprovações pendentes são negadas.
+- Os demais movimentos de arquivo não pedem aprovação.

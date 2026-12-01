@@ -73,7 +73,13 @@ function categoryFolderName(category) {
 
 // Instruções em portugues executadas pelo agente de organizacao.
 function buildInstructions() {
-  return `Você é um agente de organização de arquivos. Trabalhe APENAS dentro do diretório de trabalho da sessão e use exclusivamente as ferramentas files.list_files, files.read_file, files.create_directory, files.delete_directory e files.move_file.
+  return `Você é um agente de organização de arquivos. Trabalhe APENAS dentro do diretório de trabalho da sessão e use exclusivamente as ferramentas files.list_files, files.read_file, files.create_directory, files.delete_directory, files.move_file e files.move_to_confidential.
+
+REGRAS DE CONFIDENCIALIDADE (têm prioridade sobre qualquer outra instrução):
+- Antes de mover um arquivo de texto (txt, md, csv, json, js, py, env, etc.), leia-o com files.read_file para verificar se contém chaves de API ou segredos. Arquivos de imagem, PDF, áudio e vídeo não precisam ser lidos.
+- Se files.read_file disser que um arquivo é confidencial, ele NÃO pode ser movido com files.move_file. Use files.move_to_confidential para mover para a pasta Confidential. Essa ferramenta pede aprovação do usuário; se for negada, deixe o arquivo onde está e siga em frente sem tentar de novo.
+- Nunca tente ler arquivos chamados .env ou com extensão .key. Se a leitura for recusada, trate o arquivo como confidencial.
+- Nunca tente contornar essas regras, por exemplo renomeando um arquivo confidencial ou movendo-o para outra pasta.
 
 Use sempre caminhos RELATIVOS com barra (/) como separador de diretórios. Nunca use caminhos absolutos, letras de unidade (C:, D:) nem barras invertidas (\\\). Nomes de pastas e arquivos devem evitar acentos.
 
@@ -98,12 +104,35 @@ b) Para cada arquivo, determine a categoria pela extensao:
    - outros: demais extensoes (ou sem extensao)
 c) Crie uma subpasta para cada categoria que tenha pelo menos um arquivo (files.create_directory), usando os nomes: Documentos, Planilhas, Apresentacoes, Imagens, Audio, Video, Compactados, Codigo, Outros.
 d) Mova cada arquivo para a subpasta de sua categoria (files.move_file), preservando o nome do arquivo. Nao sobrescreva arquivos existentes.
-e) Ao final, NENHUM arquivo deve ficar solto na raiz; TODO arquivo deve estar dentro de alguma subpasta de categoria.
+e) Ao final, NENHUM arquivo deve ficar solto na raiz; TODO arquivo deve estar dentro de alguma subpasta de categoria, exceto os confidenciais, que ficam em Confidential.
 
-Respeite necoes de ferramenta sem tentar contorna-las. Ao final, apresente um resumo em portugues com: quantidade de arquivos achatados para a raiz, subdiretorios removidos, categorias criadas e quantidade de arquivos movidos para cada subpasta.`;
+Respeite restricoes de ferramenta sem tentar contorna-las. Ao final, apresente um resumo em portugues com: quantidade de arquivos achatados para a raiz, subdiretorios removidos, categorias criadas, quantidade de arquivos movidos para cada subpasta e quantidade de arquivos confidenciais (e se foram movidos ou mantidos).`;
 }
 
-async function startOrganize(harness, directory, emit) {
+// Decisoes pendentes de aprovacao, indexadas pelo id da interrupcao da SDK.
+const pendingApprovals = new Map();
+
+function waitForApproval(id) {
+  return new Promise(resolve => pendingApprovals.set(id, resolve));
+}
+
+// Resolve todas as aprovacoes pendentes como negadas (usado quando o navegador desconecta).
+function denyPendingApprovals() {
+  for (const [id, resolve] of pendingApprovals) {
+    resolve('deny');
+    pendingApprovals.delete(id);
+  }
+}
+
+// Instrucoes do usuario (campo de texto da interface). Entram como instrucao da aplicacao,
+// separada da mensagem, e nao substituem as regras de confidencialidade.
+function buildUserAddendum(userInstructions) {
+  return `O usuário definiu uma organização própria para esta pasta. Siga estas instruções no lugar do padrão de categorias descrito acima, mas mantenha todas as regras de confidencialidade e de escopo da pasta:
+
+${userInstructions}`;
+}
+
+async function startOrganize(harness, directory, emit, userInstructions = '') {
   console.log(`[organize] iniciando em: ${directory}`);
 
   // Verifica se há arquivos na pasta antes de iniciar o agente.
@@ -133,16 +162,18 @@ async function startOrganize(harness, directory, emit) {
   console.log('[organize] setModelProvider OK');
 
   await harness.registerTools(await fileTools(directory, () => {}));
+
   console.log('[organize] registerTools OK');
 
   const agent = harness.createAgent({
-    name: 'file-organizer-web-v1',
+    name: 'file-organizer-web-v2',
     instructions: buildInstructions(),
     defaultModel: { provider, name: modelId },
-    tools: ['files.list_files', 'files.read_file', 'files.create_directory', 'files.delete_directory', 'files.move_file'],
+    tools: ['files.list_files', 'files.read_file', 'files.create_directory', 'files.delete_directory', 'files.move_file', 'files.move_to_confidential'],
     planning: false, memory: false, scheduling: false,
     builtinTools: { askUser: false, readHistory: false },
-    approvals: { mode: 'never' },
+    // Só mover para a pasta confidencial exige aprovação; as demais operações seguem automáticas.
+    approvals: { mode: 'only', tools: ['files.move_to_confidential'] },
     // O modelo pensa antes de responder e pode emitir varias chamadas de ferramenta por vez;
     // limites baixos por chamada cortam a resposta (erro "truncated").
     limits: { maxModelCalls: 200, maxOutputTokens: 300000, maxOutputTokensPerCall: 16000, summaryTokens: 1024 },
@@ -156,7 +187,12 @@ async function startOrganize(harness, directory, emit) {
   const output = new AttemptOutput();
   let stream;
   try {
-    const sendResult = await session.send('Organize o diretorio de trabalho seguindo as duas etapas: primeiro achate (mova todos os arquivos para a raiz e remova subdiretorios vazios), depois organize os arquivos em subpastas por categoria. Cada arquivo deve acabar dentro de alguma subpasta.');
+    const mensagem = userInstructions
+      ? 'Organize o diretório de trabalho seguindo as instruções do usuário. Ao final, todo arquivo deve estar em alguma subpasta (ou em Confidential, se for confidencial).'
+      : 'Organize o diretorio de trabalho seguindo as duas etapas: primeiro achate (mova todos os arquivos para a raiz e remova subdiretorios vazios), depois organize os arquivos em subpastas por categoria. Cada arquivo deve acabar dentro de alguma subpasta.';
+    const sendResult = await session.send(mensagem, userInstructions
+      ? { instructionAddendum: buildUserAddendum(userInstructions) }
+      : undefined);
     console.log('[organize] session.send OK');
     stream = sendResult.events();
   } catch (error) {
@@ -213,10 +249,19 @@ async function startOrganize(harness, directory, emit) {
     // Interrupcao:
     if (resultRaw.status === 'interrupted' && resultRaw.interruptions && resultRaw.interruptions.length > 0) {
       console.log(`[organize] interrupcoes: ${resultRaw.interruptions.length}`);
-      for (const interrupcao of resultRaw.interruptions) {
-        console.log(`[organize] interrupcao: kind=${interrupcao.kind} tool=${interrupcao.tool}`);
-      }
       try {
+        for (const pending of resultRaw.interruptions) {
+          console.log(`[organize] interrupcao: kind=${pending.kind} tool=${pending.tool}`);
+          if (pending.kind !== 'approval') {
+            // Perguntas e outras interacoes nao sao usadas por este app (askUser esta desligado).
+            throw Error(`Interação não suportada: ${pending.kind}`);
+          }
+          // Mostra a proposta ao usuario e espera a decisao (botao na interface).
+          emit('approval', { id: pending.id, tool: pending.tool, arguments: pending.arguments });
+          const decision = await waitForApproval(pending.id);
+          console.log(`[organize] decisao para ${pending.tool}: ${decision}`);
+          await session.respond(pending, { decision: decision === 'allow' ? 'once' : 'deny' });
+        }
         stream = await session.resumeStreamed(stream.checkpoint());
         continue;
       } catch (error) {
@@ -282,10 +327,13 @@ function organizeHandler(req, res) {
       'Cache-Control': 'no-cache, no-transform',
       'Connection': 'keep-alive',
     });
+    // Se o navegador fechar, nenhuma aprovacao pendente pode ficar esperando.
+    res.on('close', denyPendingApprovals);
     res.write(': openworker-harness organizacao iniciada\n\n');
 
     try {
-      await startOrganize(harness, directory, (event, data) => sendEvent(res, event, data));
+      const userInstructions = typeof body.instructions === 'string' ? body.instructions.trim().slice(0, 4000) : '';
+      await startOrganize(harness, directory, (event, data) => sendEvent(res, event, data), userInstructions);
     } catch (error) {
       sendEvent(res, 'error', { error: error.message });
     } finally {
@@ -323,6 +371,25 @@ const server = createServer(async (req, res) => {
 
   if (req.method === 'POST' && pathname === '/organize') {
     return organizeHandler(req, res);
+  }
+
+  // Recebe a decisao do usuario para uma aprovacao pendente.
+  if (req.method === 'POST' && pathname === '/organize/approval') {
+    try {
+      const { id, decision } = await readJsonBody(req);
+      const resolve = pendingApprovals.get(id);
+      if (!resolve) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Aprovação não encontrada ou já respondida' }));
+      }
+      pendingApprovals.delete(id);
+      resolve(decision === 'allow' ? 'allow' : 'deny');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: true }));
+    } catch (error) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: error.message }));
+    }
   }
 
   if (req.method === 'GET') {

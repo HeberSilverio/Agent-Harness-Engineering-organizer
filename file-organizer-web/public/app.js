@@ -4,6 +4,44 @@ const log = document.getElementById('log');
 const status = document.getElementById('status');
 const resultSection = document.getElementById('resultSection');
 const resultPre = document.getElementById('result');
+const instructionsInput = document.getElementById('instructions');
+
+// Mostra uma proposta de aprovação com botões. A resposta vai para /organize/approval.
+function showApprovalCard(payload) {
+  const div = document.createElement('div');
+  div.className = 'entry approval';
+  const ts = new Date().toLocaleTimeString('pt-BR', { hour12: false });
+  const destino = payload.arguments?.from
+    ? `${escapeHtml(payload.arguments.from)} → ${escapeHtml(payload.arguments.from.split('/').pop())}`
+    : '';
+  div.innerHTML = `<span class="time">[${ts}]</span> <b>Aprovação necessária</b><br>` +
+    `<span class="tool">${escapeHtml(payload.tool)}</span> ${destino ? `<span class="args">· ${destino}</span>` : ''}<br>` +
+    `<span class="args">Argumentos: ${formatArgs(payload.arguments)}</span><br>` +
+    `<button type="button" data-decision="allow">Permitir</button> ` +
+    `<button type="button" data-decision="deny">Negar</button>`;
+
+  div.querySelectorAll('button').forEach(button => {
+    button.addEventListener('click', async () => {
+      div.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      const decision = button.dataset.decision;
+      const label = decision === 'allow' ? 'Permitido' : 'Negado';
+      try {
+        const response = await fetch('/organize/approval', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: payload.id, decision }),
+        });
+        if (!response.ok) throw new Error(`Servidor respondeu ${response.status}`);
+        div.querySelector('b').textContent = `Aprovação: ${label}`;
+      } catch (error) {
+        div.querySelector('b').textContent = `Falha ao enviar decisão: ${error.message}`;
+      }
+    });
+  });
+
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
 
 function appendLine(kind, payload) {
   const div = document.createElement('div');
@@ -63,7 +101,7 @@ organizeBtn.addEventListener('click', async () => {
     const response = await fetch('/organize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ directory }),
+      body: JSON.stringify({ directory, instructions: instructionsInput.value }),
     });
 
     if (!response.ok || !response.body) {
@@ -99,6 +137,7 @@ organizeBtn.addEventListener('click', async () => {
         }
 
         if (eventName === 'activity') appendLine(dataPayload.kind || 'activity', dataPayload);
+        else if (eventName === 'approval') showApprovalCard(dataPayload);
         else if (eventName === 'result') {
           const foiSucesso = dataPayload && dataPayload.status === 'completed';
           setStatus(foiSucesso ? 'Organização concluída.' : 'Organização falhou.', foiSucesso ? 'ok' : 'error');
