@@ -1,0 +1,16 @@
+{
+  "name": "file-organizer-web",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Pequeno agente local de organização de arquivos usando o SDK OpenWorker Harness",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@openworkerai/harness-sdk": "0.1.0-beta.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

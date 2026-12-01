@@ -1,0 +1,82 @@
+# =========================================================
+# LOGS
+# =========================================================
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# =========================================================
+# DEPENDÊNCIAS
+# =========================================================
+node_modules/
+
+# =========================================================
+# BUILD / DIST / COVERAGE
+# =========================================================
+dist/
+dist-ssr/
+build/
+coverage/
+*.local
+*.cache
+*.tmp
+
+# =========================================================
+# VARIÁVEIS DE AMBIENTE
+# =========================================================
+.env
+.env.*.local
+.env.*.local
+# =========================================================
+# DOCKER
+# =========================================================
+# Arquivos de build, cache e dados temporários
+Dockerfile~
+docker-compose.override.yml
+docker-compose.dev.yml
+docker-compose.local.yml
+.docker/
+.dockerignore
+tmp/
+*.pid
+*.seed
+*.bak
+
+# =========================================================
+# SISTEMAS OPERACIONAIS
+# =========================================================
+.DS_Store
+Thumbs.db
+
+# =========================================================
+# EDITORES / IDEs
+# =========================================================
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# =========================================================
+# OUTROS
+# =========================================================
+Instructions.md
+*.tgz
+
+# =========================================================
+# FRAMEWORKS ESPECÍFICOS (OPCIONAIS)
+# =========================================================
+# Se usar Vite:
+vite.config.js.timestamp*
+vite.config.ts.timestamp*
+
+# Se usar Next.js:
+.next/
+out/

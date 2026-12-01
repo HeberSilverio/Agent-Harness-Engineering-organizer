@@ -1,1 +1,5 @@
 # Agent-Harness-Engineering-organizer
+
+Agent Harness Engineering: Build an agent by wrapping an LLM with a harness
+
+Use the openworker-harness-builder skill to build a small local file-organizing agent using the OpenWorker Harness SDK. This should be a web app that allows the user to input a directory name (defaulting to downloads/). When the user hits an "Organize" button, first flatten the files in that folder and its subdirectories by moving every file to the root of that directory; after that delete all of the (now empty) subdirectories. Then examine the files and create appropriate subfolders to move the files into; during this step, have the UI show the user what the agent is doing by listing each tool call. Make sure every file is moved into some subdirectory automatically. Create and give the agent harness tools to list a directory, read a file, create a subdirectory, remove an empty subdirectory, and move a file
