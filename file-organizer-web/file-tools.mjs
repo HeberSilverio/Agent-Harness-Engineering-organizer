@@ -17,17 +17,32 @@ export async function fileTools(directory, activity = () => {}) {
     const parts = rel ? rel.split(sep) : [];
     let current = root;
     for (let i = 0; i < parts.length; i++) {
-      current = join(current, parts[i]);
+      const parent = current;
+      current = join(parent, parts[i]);
       try {
-        const stat = await lstat(current);
+        let stat;
+        try {
+          stat = await lstat(current);
+        } catch (error) {
+          // Nomes com acento podem chegar do modelo em outra forma Unicode (NFC/NFD).
+          const match = error.code === 'ENOENT' ? await sameNameIgnoringUnicodeForm(parent, parts[i]) : null;
+          if (!match) throw error;
+          current = join(parent, match);
+          stat = await lstat(current);
+        }
         if (stat.isSymbolicLink()) throw Error('Symlinks are not allowed');
         if (i < parts.length - 1 && !stat.isDirectory()) throw Error('Parent is not a directory');
       } catch (error) {
-        if (error.code === 'ENOENT' && missingLeaf && i === parts.length - 1) return path;
+        if (error.code === 'ENOENT' && missingLeaf && i === parts.length - 1) return current;
         throw error;
       }
     }
-    return path;
+    return current;
+  }
+  async function sameNameIgnoringUnicodeForm(parent, name) {
+    const wanted = name.normalize('NFC');
+    const names = await readdir(parent).catch(() => []);
+    return names.find(entry => entry.normalize('NFC') === wanted) ?? null;
   }
   const schema = properties => ({ type: 'object', properties,
     required: Object.keys(properties), additionalProperties: false });
@@ -39,15 +54,22 @@ export async function fileTools(directory, activity = () => {}) {
       activity({ phase: 'callback', name: `files.${name}`, args,
         sessionId: context.sessionId, turnId: context.turnId, callId: context.callId });
       await context.progress(`Running files.${name}`);
-      const result = await execute(args);
-      return result;
+      // Erros de arquivo voltam para o modelo como resultado, em vez de derrubar
+      // a execução inteira: assim ele pode listar a pasta e tentar de outro jeito.
+      try {
+        return await execute(args);
+      } catch (error) {
+        const message = String(error.message ?? error);
+        console.log(`[files.${name}] erro: ${message} args=${JSON.stringify(args)}`);
+        return { ok: false, error: message };
+      }
     },
   });
   return { namespace: 'files', tools: {
     list_files: tool('list_files', 'List one directory inside the working directory. Use . for its root.',
       schema({ path: string }), async ({ path }) => {
         const entries = await readdir(await scoped(path), { withFileTypes: true });
-        if (entries.length > 100) throw Error('Working directory has too many entries');
+        if (entries.length > 1000) throw Error('Directory has too many entries (max 1000)');
         return entries.filter(e => !e.isSymbolicLink()).map(e => ({ name: e.name, directory: e.isDirectory() }));
       }),
     read_file: tool('read_file', 'Read a UTF-8 file, at most 64 KiB.',

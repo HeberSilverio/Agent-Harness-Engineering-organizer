@@ -178,6 +178,9 @@ async function startOrganize(harness, directory, emit) {
           sessionId: item.sessionId,
         });
       }
+      if (item.summary?.type === 'model_attempt_finished' && item.summary.status === 'failed') {
+        console.log(`[organize] tentativa do modelo falhou: ${item.summary.failure ?? '(sem motivo informado)'}`);
+      }
       if (item.summary?.type === 'provider_error' || item.event?.type === 'provider_error') {
         const diagnostic = item.summary?.diagnostic ?? item.event?.data;
         console.log(`[organize] erro do provedor: ${JSON.stringify(diagnostic)}`);
