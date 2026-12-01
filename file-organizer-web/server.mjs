@@ -143,7 +143,9 @@ async function startOrganize(harness, directory, emit) {
     planning: false, memory: false, scheduling: false,
     builtinTools: { askUser: false, readHistory: false },
     approvals: { mode: 'never' },
-    limits: { maxModelCalls: 80, maxOutputTokens: 24000, maxOutputTokensPerCall: 2048, summaryTokens: 512 },
+    // O modelo pensa antes de responder e pode emitir varias chamadas de ferramenta por vez;
+    // limites baixos por chamada cortam a resposta (erro "truncated").
+    limits: { maxModelCalls: 200, maxOutputTokens: 300000, maxOutputTokensPerCall: 16000, summaryTokens: 1024 },
   });
   await agent.ready();
   console.log('[organize] agent.ready OK');
